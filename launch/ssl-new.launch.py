@@ -54,6 +54,7 @@ def create_team_stack(
     use_rviz,
     command_mode='velocity',
     require_gc='',
+    own_half_mode='',
     enable_channel_manager=True,
 ):
     """Create the list of nodes and launch actions for a single team stack."""
@@ -177,6 +178,8 @@ def create_team_stack(
         strategy_args['bt_xml'] = bt_xml
     if require_gc:
         strategy_args['require_gc'] = require_gc
+    if own_half_mode:
+        strategy_args['own_half_mode'] = own_half_mode
 
     strategy_launch = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
@@ -228,6 +231,7 @@ def launch_setup(context, *args, **kwargs):
 
     config_file = LaunchConfiguration('config_file').perform(context).strip()
     require_gc = LaunchConfiguration('require_gc').perform(context).strip()
+    own_half_mode = LaunchConfiguration('own_half_mode').perform(context).strip()
     team_color = LaunchConfiguration('team_color').perform(context).strip().lower()
     bt_xml = LaunchConfiguration('bt_xml').perform(context).strip()
     use_rviz = (
@@ -286,6 +290,7 @@ def launch_setup(context, *args, **kwargs):
                 blue_rviz,
                 command_mode=command_mode,
                 require_gc=require_gc,
+                own_half_mode=own_half_mode,
                 enable_channel_manager=enable_channel_manager,
             )
             actions.append(
@@ -310,6 +315,7 @@ def launch_setup(context, *args, **kwargs):
                 yellow_rviz,
                 command_mode=command_mode,
                 require_gc=require_gc,
+                own_half_mode=own_half_mode,
                 enable_channel_manager=enable_channel_manager,
             )
             actions.append(
@@ -346,6 +352,7 @@ def launch_setup(context, *args, **kwargs):
         use_rviz,
         command_mode=command_mode,
         require_gc=require_gc,
+        own_half_mode=own_half_mode,
         enable_channel_manager=enable_channel_manager,
     )
 
@@ -433,6 +440,12 @@ def generate_launch_description():
         description="Override require_gc for referee and strategy (e.g. 'False' for standalone testing without GC)",
     )
 
+    declare_own_half_mode_arg = DeclareLaunchArgument(
+        'own_half_mode',
+        default_value='',
+        description="Override own_half_mode in strategy: 'clear', 'shoot', or 'carry'",
+    )
+
     declare_enable_channel_manager_arg = DeclareLaunchArgument(
         'enable_channel_manager',
         default_value='True',
@@ -452,6 +465,7 @@ def generate_launch_description():
         declare_bt_xml_arg,
         declare_use_rviz_arg,
         declare_require_gc_arg,
+        declare_own_half_mode_arg,
         declare_enable_channel_manager_arg,
         OpaqueFunction(function=launch_setup),
     ])

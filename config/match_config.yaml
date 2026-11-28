@@ -42,6 +42,14 @@
     #   false = Opção A (contenção: marca adversário com posse a 280 mm; se a bola soltar fora da área, intercepta e afasta)
     #   true  = Opção B (pressão total: intercepta e afasta qualquer bola fora da pequena área, mesmo com adversário colado)
     alone_defender_aggressive: true
+    # Estratégia na nossa metade do campo (pode trocar ao vivo: ros2 param set /strategy_node_1 own_half_mode <modo>):
+    #   "clear" = chuta/afasta para fora rapidamente na defesa (DefenderClear -> KickBall)
+    #   "shoot" = alinha atrás da bola e chuta direto para o gol mesmo do nosso campo (kicker forte)
+    #   "carry" = conduz/empurra a bola alinhada até cruzar o meio de campo e chuta ao passar
+    own_half_mode: "carry"
+    # Se true e o Game Controller estiver conectado, força automaticamente own_half_mode="clear"
+    # sempre que o nosso time estiver vencendo no placar (volta a own_half_mode se empatar/perder).
+    clear_when_winning: true
 
 # Simulator controller configuration
 grSim_controller_node:
