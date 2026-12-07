@@ -68,6 +68,8 @@ def create_team_stack(
     command_mode='velocity',
     require_gc='',
     override_config_file='',
+    perception_noise_seed='',
+    bypass_hysteresis_on_loss='',
 ):
     """Create the list of nodes and launch actions for a single team stack."""
     bringup_pkg_share = get_package_share_directory('oxebots_bringup')
@@ -124,11 +126,15 @@ def create_team_stack(
         output='screen',
     )
 
+    observer_params = [*config_params, {'invert_sides': invert_sides}]
+    if perception_noise_seed:
+        observer_params.append({'perception_noise_seed': int(perception_noise_seed)})
+
     game_observer = Node(
         package='oxebots_observers',
         executable='game_observer_node',
         name='game_observer_node',
-        parameters=[*config_params, {'invert_sides': invert_sides}],
+        parameters=observer_params,
     )
 
     field_visualizer = Node(
@@ -196,11 +202,17 @@ def create_team_stack(
         launch_arguments=strategy_args.items(),
     )
 
+    role_assigner_params = list(config_params)
+    if bypass_hysteresis_on_loss:
+        role_assigner_params.append(
+            {'bypass_hysteresis_on_loss': bypass_hysteresis_on_loss.lower() in ('true', '1')}
+        )
+
     role_assigner = Node(
         package='oxebots_strategy',
         executable='role_assigner_node',
         name='role_assigner_node',
-        parameters=config_params,
+        parameters=role_assigner_params,
         output='screen',
     )
 
@@ -239,6 +251,10 @@ def launch_setup(context, *args, **kwargs):
 
     config_file = LaunchConfiguration('config_file').perform(context).strip()
     require_gc = LaunchConfiguration('require_gc').perform(context).strip()
+    perception_noise_seed = LaunchConfiguration('perception_noise_seed').perform(context).strip()
+    bypass_hysteresis_on_loss = (
+        LaunchConfiguration('bypass_hysteresis_on_loss').perform(context).strip()
+    )
     team_color = LaunchConfiguration('team_color').perform(context).strip().lower()
     bt_xml = LaunchConfiguration('bt_xml').perform(context).strip()
     use_rviz = (
@@ -294,6 +310,8 @@ def launch_setup(context, *args, **kwargs):
                 command_mode=command_mode,
                 require_gc=require_gc,
                 override_config_file=config_file,
+                perception_noise_seed=perception_noise_seed,
+                bypass_hysteresis_on_loss=bypass_hysteresis_on_loss,
             )
             actions.append(
                 GroupAction([
@@ -318,6 +336,8 @@ def launch_setup(context, *args, **kwargs):
                 command_mode=command_mode,
                 require_gc=require_gc,
                 override_config_file=config_file,
+                perception_noise_seed=perception_noise_seed,
+                bypass_hysteresis_on_loss=bypass_hysteresis_on_loss,
             )
             actions.append(
                 GroupAction([
@@ -358,6 +378,8 @@ def launch_setup(context, *args, **kwargs):
         command_mode=command_mode,
         require_gc=require_gc,
         override_config_file=override_config,
+        perception_noise_seed=perception_noise_seed,
+        bypass_hysteresis_on_loss=bypass_hysteresis_on_loss,
     )
 
 
@@ -444,6 +466,18 @@ def generate_launch_description():
         description="Override require_gc for referee and strategy (e.g. 'False' for standalone testing without GC)",
     )
 
+    declare_perception_noise_seed_arg = DeclareLaunchArgument(
+        'perception_noise_seed',
+        default_value='',
+        description='Optional integer RNG seed override for perception noise in game_observer_node',
+    )
+
+    declare_bypass_hysteresis_on_loss_arg = DeclareLaunchArgument(
+        'bypass_hysteresis_on_loss',
+        default_value='',
+        description="Optional override for role_assigner_node bypass_hysteresis_on_loss ('true' or 'false')",
+    )
+
     return LaunchDescription([
         declare_mode_arg,
         declare_command_mode_arg,
@@ -457,5 +491,7 @@ def generate_launch_description():
         declare_bt_xml_arg,
         declare_use_rviz_arg,
         declare_require_gc_arg,
+        declare_perception_noise_seed_arg,
+        declare_bypass_hysteresis_on_loss_arg,
         OpaqueFunction(function=launch_setup),
     ])
