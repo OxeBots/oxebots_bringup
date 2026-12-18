@@ -44,19 +44,6 @@ def read_is_yellow_team(config_paths):
     return is_yellow
 
 
-def sanitize_empty_kickers_override(config_paths):
-    """Return [{'operational_kickers': [-1]}] if any YAML sets operational_kickers to [] or None."""
-    needs_override = False
-    for path in config_paths:
-        with open(path) as config:
-            data = yaml.safe_load(config) or {}
-        params = (data.get('/**') or {}).get('ros__parameters') or {}
-        if 'operational_kickers' in params:
-            val = params['operational_kickers']
-            needs_override = (val is None or (isinstance(val, list) and len(val) == 0))
-    return [{'operational_kickers': [-1]}] if needs_override else []
-
-
 def create_team_stack(
     config_file,
     strategy_pkg_share,
@@ -67,14 +54,14 @@ def create_team_stack(
     use_rviz,
     command_mode='velocity',
     require_gc='',
+    enable_channel_manager=True,
 ):
     """Create the list of nodes and launch actions for a single team stack."""
     bringup_pkg_share = get_package_share_directory('oxebots_bringup')
     base_config = os.path.join(bringup_pkg_share, 'config', 'match_config.yaml')
-    yaml_files = [base_config]
+    config_params = [base_config]
     if os.path.abspath(config_file) != os.path.abspath(base_config):
-        yaml_files.append(config_file)
-    config_params = [*yaml_files, *sanitize_empty_kickers_override(yaml_files)]
+        config_params.append(config_file)
 
     vision_bridge = Node(
         package='ssl_ros_bridge',
@@ -95,7 +82,7 @@ def create_team_stack(
     # O team_client_node não lê is_yellow_team (ele é do pacote ssl_ros_bridge): a cor com que ele
     # se registra no GC vem do mesmo is_yellow_team do YAML, para existir uma fonte só.
     team_client_params = list(config_params)
-    is_yellow_team = read_is_yellow_team(yaml_files)
+    is_yellow_team = read_is_yellow_team(config_params)
     if is_yellow_team is not None:
         team_client_params.append({'team_color': 'yellow' if is_yellow_team else 'blue'})
 
@@ -157,6 +144,15 @@ def create_team_stack(
             parameters=config_params,
         )
         comm_nodes.extend([nrf24_bridge, ra_controller])
+        if enable_channel_manager:
+            channel_manager = Node(
+                package='oxebots_comms',
+                executable='radio_channel_manager_node',
+                name='radio_channel_manager',
+                parameters=config_params,
+                output='screen',
+            )
+            comm_nodes.append(channel_manager)
     else:
         grsim_controller = Node(
             package='oxebots_comms',
@@ -249,6 +245,10 @@ def launch_setup(context, *args, **kwargs):
         LaunchConfiguration('match').perform(context).strip().lower()
         in ['true', '1', 'yes']
     )
+    enable_channel_manager = (
+        LaunchConfiguration('enable_channel_manager').perform(context).strip().lower()
+        in ['true', '1', 'yes']
+    )
 
     # Default invert_sides to True only for 'ra', and False for 'grsim' and 'game'
     if invert_sides_raw in ['true', '1', 'yes']:
@@ -286,6 +286,7 @@ def launch_setup(context, *args, **kwargs):
                 blue_rviz,
                 command_mode=command_mode,
                 require_gc=require_gc,
+                enable_channel_manager=enable_channel_manager,
             )
             actions.append(
                 GroupAction([
@@ -309,6 +310,7 @@ def launch_setup(context, *args, **kwargs):
                 yellow_rviz,
                 command_mode=command_mode,
                 require_gc=require_gc,
+                enable_channel_manager=enable_channel_manager,
             )
             actions.append(
                 GroupAction([
@@ -344,6 +346,7 @@ def launch_setup(context, *args, **kwargs):
         use_rviz,
         command_mode=command_mode,
         require_gc=require_gc,
+        enable_channel_manager=enable_channel_manager,
     )
 
 
@@ -430,6 +433,12 @@ def generate_launch_description():
         description="Override require_gc for referee and strategy (e.g. 'False' for standalone testing without GC)",
     )
 
+    declare_enable_channel_manager_arg = DeclareLaunchArgument(
+        'enable_channel_manager',
+        default_value='True',
+        description='When mode:=game, launch radio_channel_manager_node for automatic RF scanning and channel migration',
+    )
+
     return LaunchDescription([
         declare_mode_arg,
         declare_command_mode_arg,
@@ -443,5 +452,6 @@ def generate_launch_description():
         declare_bt_xml_arg,
         declare_use_rviz_arg,
         declare_require_gc_arg,
+        declare_enable_channel_manager_arg,
         OpaqueFunction(function=launch_setup),
     ])
